@@ -118,9 +118,9 @@ export function HomePage({
           <div className="lg:col-span-7 relative rounded-2xl overflow-hidden bg-[#F2EAE0] border border-[#E5DACD] min-h-[280px] sm:min-h-[380px]">
             <img
               src={HERO_CAFE_IMAGE}
-              alt="Sunlit Sri Sai University campus cafe counter overlooking the Kangra Valley hills"
+              alt="Students dining inside the Sri Sai University college canteen"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover lg:absolute lg:inset-0"
+              className="w-full h-full object-cover object-top lg:absolute lg:inset-0"
             />
           </div>
         </div>

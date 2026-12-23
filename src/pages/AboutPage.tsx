@@ -20,9 +20,9 @@ export function AboutPage({ onNavigate }: { onNavigate: (route: PageRoute) => vo
         <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-[#E5DACD] bg-[#F2EAE0] aspect-[4/3]">
           <img
             src={HERO_CAFE_IMAGE}
-            alt="Campus cafe seating at Sri Sai University Palampur"
+            alt="Students dining at the college canteen"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover object-top"
           />
         </div>
       </header>

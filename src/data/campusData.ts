@@ -1,6 +1,6 @@
 import type { MenuCategory, MenuItem } from '../types';
 
-export const HERO_CAFE_IMAGE = '/src/assets/images/hero_campus_cafe_1798025903886.jpg';
+export const HERO_CAFE_IMAGE = '/assets/aistudio/canteen_88b9403c.jpg';
 
 export const CAMPUS_INFO = {
   brandName: 'SSU Canteen',

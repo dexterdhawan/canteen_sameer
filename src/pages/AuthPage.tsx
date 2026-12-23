@@ -98,7 +98,7 @@ export function AuthPage({ mode, onNavigate }: AuthPageProps) {
             src={HERO_CAFE_IMAGE}
             alt="Sri Sai University Palampur canteen dining area"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover absolute inset-0"
+            className="w-full h-full object-cover object-top absolute inset-0"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#261C15]/90 via-[#261C15]/45 to-transparent" />
           <div className="relative z-10 h-full flex flex-col justify-end p-7 sm:p-8 text-[#FAF6F0] space-y-2.5">
