@@ -1,0 +1,291 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered student or admin account profile stored in Firestore with strict owner/admin PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Verified account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Full name shown on orders and greeting."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"],
+          "description": "Role for access control. Students cannot self-assign admin."
+        },
+        "rollNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9/\\- ]+$",
+          "description": "Sri Sai University roll number or staff ID."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Academic department or course name."
+        },
+        "semester": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Current semester or Staff designation."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-() ]+$",
+          "description": "Optional pickup contact phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "rollNumber", "department", "semester", "phone", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Allowlist marker document granting administrator privileges.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": ["email"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Food or beverage item available on the Sri Sai University canteen menu.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Breakfast", "Snacks", "Meals", "Beverages", "Combos"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 240
+        },
+        "priceInr": {
+          "type": "number",
+          "description": "Item price in Indian Rupees (1 to 5000)."
+        },
+        "isVeg": {
+          "type": "boolean"
+        },
+        "prepMinutes": {
+          "type": "number",
+          "description": "Estimated preparation time in minutes (1 to 120)."
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "isFeatured": {
+          "type": "boolean"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "category", "description", "priceInr", "isVeg", "prepMinutes", "isAvailable", "isFeatured", "imageUrl", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Student canteen order with sequential counter pickup token.",
+      "type": "object",
+      "properties": {
+        "tokenNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 16,
+          "pattern": "^SSU-[0-9]{3,5}$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "rollNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded snapshot of up to 15 ordered menu line items."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Order subtotal in INR (1 to 50000)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Pay at Counter"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Unpaid", "Paid"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Placed", "Preparing", "Ready for Pickup", "Completed", "Cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "tokenNumber",
+        "userId",
+        "customerName",
+        "rollNumber",
+        "items",
+        "totalAmount",
+        "paymentMethod",
+        "paymentStatus",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyCounter": {
+      "title": "DailyCounter",
+      "description": "Atomic daily sequence counter generating sequential pickup token numbers.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "lastNumber": {
+          "type": "number"
+        }
+      },
+      "required": ["dateKey", "lastNumber"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Contact Us inquiry submitted by students, parents, or campus visitors.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "subject", "message", "userId", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated to the owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role allowlist managed out-of-band."
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Publicly readable canteen menu catalog; admin-managed."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Student food orders with pickup tokens. Owner or admin readable."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/DailyCounter" },
+      "description": "Atomic daily pickup token sequence counter."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Contact Us form messages. Public create, admin-only read/update/delete."
+    }
+  }
+}

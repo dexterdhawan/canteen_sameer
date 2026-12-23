@@ -1,0 +1,320 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable hardened primitive helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'erenyenger11@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // 3. Entity Validation Blueprints (called on BOTH create & update; zero existing()/diff() inside)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role',
+          'rollNumber', 'department', 'semester', 'phone',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role',
+          'rollNumber', 'department', 'semester', 'phone',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isShortString(data.email, 5, 160)
+        && isShortString(data.displayName, 2, 80)
+        && data.role in ['student', 'admin']
+        && isShortString(data.rollNumber, 2, 32)
+        && data.rollNumber.matches('^[A-Za-z0-9/\\- ]+$')
+        && isShortString(data.department, 2, 60)
+        && isShortString(data.semester, 1, 24)
+        && isShortString(data.phone, 7, 20)
+        && data.phone.matches('^[0-9+\\-() ]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'description', 'priceInr',
+          'isVeg', 'prepMinutes', 'isAvailable', 'isFeatured',
+          'imageUrl', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'description', 'priceInr',
+          'isVeg', 'prepMinutes', 'isAvailable', 'isFeatured',
+          'imageUrl', 'updatedAt'
+        ])
+        && isShortString(data.name, 2, 80)
+        && data.category in ['Breakfast', 'Snacks', 'Meals', 'Beverages', 'Combos']
+        && isShortString(data.description, 5, 240)
+        && (data.priceInr is int || data.priceInr is float)
+        && data.priceInr >= 1 && data.priceInr <= 5000
+        && data.isVeg is bool
+        && (data.prepMinutes is int || data.prepMinutes is float)
+        && data.prepMinutes >= 1 && data.prepMinutes <= 120
+        && data.isAvailable is bool
+        && data.isFeatured is bool
+        && isShortString(data.imageUrl, 0, 300)
+        && (
+          data.imageUrl == '' ||
+          data.imageUrl.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
+          data.imageUrl.matches('^https://.*$')
+        )
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderLineItem(item) {
+      return item is map
+        && item.keys().hasAll(['itemId', 'name', 'priceInr', 'qty'])
+        && item.keys().hasOnly(['itemId', 'name', 'priceInr', 'qty'])
+        && isValidId(item.itemId)
+        && isShortString(item.name, 2, 80)
+        && (item.priceInr is int || item.priceInr is float)
+        && item.priceInr >= 1 && item.priceInr <= 5000
+        && item.qty is int && item.qty >= 1 && item.qty <= 25;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'tokenNumber', 'userId', 'customerName', 'rollNumber',
+          'items', 'totalAmount', 'paymentMethod', 'paymentStatus',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tokenNumber', 'userId', 'customerName', 'rollNumber',
+          'items', 'totalAmount', 'paymentMethod', 'paymentStatus',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isShortString(data.tokenNumber, 5, 16)
+        && data.tokenNumber.matches('^SSU-[0-9]{3,5}$')
+        && isValidId(data.userId)
+        && isShortString(data.customerName, 2, 80)
+        && isShortString(data.rollNumber, 2, 32)
+        && data.items is list
+        && data.items.size() >= 1 && data.items.size() <= 15
+        && isValidOrderLineItem(data.items[0])
+        && (data.totalAmount is int || data.totalAmount is float)
+        && data.totalAmount >= 1 && data.totalAmount <= 50000
+        && data.paymentMethod == 'Pay at Counter'
+        && data.paymentStatus in ['Unpaid', 'Paid']
+        && data.status in ['Placed', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled']
+        && isShortString(data.notes, 0, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['dateKey', 'lastNumber'])
+        && data.keys().hasOnly(['dateKey', 'lastNumber'])
+        && isShortString(data.dateKey, 10, 10)
+        && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.lastNumber is int
+        && data.lastNumber >= 101 && data.lastNumber <= 99999;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'name', 'email', 'subject', 'message', 'userId', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'email', 'subject', 'message', 'userId', 'status', 'createdAt'
+        ])
+        && isShortString(data.name, 2, 80)
+        && isShortString(data.email, 5, 160)
+        && isShortString(data.subject, 3, 120)
+        && isShortString(data.message, 10, 1000)
+        && isShortString(data.userId, 0, 128)
+        && data.status in ['New', 'Resolved']
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection rules
+
+    // User Profiles (strict PII isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'student' || isAdmin());
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'rollNumber', 'department', 'semester', 'phone', 'updatedAt'
+            ]))
+          ||
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'rollNumber', 'department', 'semester', 'phone', 'role', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Admin Allowlist (read by self/admin only, client writes blocked)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // Menu Catalog (publicly readable; admin-only writes)
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+
+      allow create: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'description', 'priceInr',
+          'isVeg', 'prepMinutes', 'isAvailable', 'isFeatured',
+          'imageUrl', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // Orders (strictly scoped to owner or admin; action-based updates & terminal lock)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerified() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isValidId(orderId)
+        && isVerified()
+        && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().paymentMethod == 'Pay at Counter'
+        && incoming().paymentStatus == 'Unpaid'
+        && incoming().status == 'Placed'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(orderId)
+        && isVerified()
+        && isValidOrder(incoming())
+        && incoming().tokenNumber == existing().tokenNumber
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Student can only cancel their own order while still Placed
+          (existing().userId == request.auth.uid
+            && existing().status == 'Placed'
+            && incoming().status == 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          // Tier 2: Admin can progress status & mark payment Paid at counter
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Atomic Daily Token Sequence Counter
+    match /counters/{counterId} {
+      allow get: if isValidId(counterId) && counterId == 'dailyToken' && isVerified();
+      allow list: if false;
+
+      allow create: if isValidId(counterId)
+        && counterId == 'dailyToken'
+        && isVerified()
+        && isValidCounter(incoming())
+        && incoming().lastNumber == 101;
+
+      allow update: if isValidId(counterId)
+        && counterId == 'dailyToken'
+        && isVerified()
+        && isValidCounter(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['dateKey', 'lastNumber'])
+        && (
+          (incoming().dateKey == existing().dateKey && incoming().lastNumber == existing().lastNumber + 1)
+          ||
+          (incoming().dateKey != existing().dateKey && incoming().lastNumber == 101)
+        );
+
+      allow delete: if false;
+    }
+
+    // Contact Us Inquiries (open creation with validation; admin-only read/manage)
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time
+        && (incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
+
+      allow update: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+  }
+}

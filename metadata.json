@@ -1,0 +1,6 @@
+{
+  "name": "SSU Canteen",
+  "description": "Online canteen ordering, pickup token tracking, and admin management system for Sri Sai University, Palampur.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
