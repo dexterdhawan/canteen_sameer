@@ -1,5 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   auth,
@@ -23,9 +32,25 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   authReady: boolean;
+  emailVerified: boolean;
   isAdmin: boolean;
   needsProfile: boolean;
   loginWithGoogle: () => Promise<UserProfile | null>;
+  loginWithEmail: (email: string, password: string) => Promise<{
+    user: User;
+    profile: UserProfile | null;
+    emailVerified: boolean;
+  }>;
+  signupWithEmail: (email: string, password: string) => Promise<{
+    user: User;
+    emailSent: boolean;
+  }>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  reloadVerificationStatus: () => Promise<{
+    emailVerified: boolean;
+    profile: UserProfile | null;
+  }>;
   logout: () => Promise<void>;
   saveUserProfile: (input: ProfileFormInput) => Promise<UserProfile>;
   refreshProfile: () => Promise<void>;
@@ -64,11 +89,21 @@ function sanitizeProfileInput(input: ProfileFormInput): ProfileFormInput {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdminDoc, setIsAdminDoc] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
   const fetchProfileAndRole = useCallback(async (firebaseUser: User) => {
+    // Firestore security rules require email_verified == true for profile & role reads.
+    if (!firebaseUser.emailVerified) {
+      setProfile(null);
+      setIsAdminDoc(false);
+      setEmailVerified(false);
+      return null;
+    }
+
+    setEmailVerified(true);
     const profilePath = `users/${firebaseUser.uid}`;
     let loadedProfile: UserProfile | null = null;
     try {
@@ -81,12 +116,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     let adminFlag = false;
-    if (
-      firebaseUser.emailVerified &&
-      firebaseUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
-    ) {
+    if (firebaseUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
       adminFlag = true;
-    } else if (firebaseUser.emailVerified) {
+    } else {
       try {
         const adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
         adminFlag = adminSnap.exists();
@@ -104,12 +136,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       if (!firebaseUser) {
+        setEmailVerified(false);
         setProfile(null);
         setIsAdminDoc(false);
         setAuthReady(true);
         return;
       }
 
+      setEmailVerified(firebaseUser.emailVerified);
       try {
         await fetchProfileAndRole(firebaseUser);
       } catch (error) {
@@ -125,12 +159,70 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithGoogle = useCallback(async () => {
     const credential = await signInWithPopup(auth, googleProvider);
     setUser(credential.user);
+    setEmailVerified(credential.user.emailVerified);
     return fetchProfileAndRole(credential.user);
+  }, [fetchProfileAndRole]);
+
+  const loginWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+      setUser(credential.user);
+      setEmailVerified(credential.user.emailVerified);
+      const loadedProfile = await fetchProfileAndRole(credential.user);
+      return {
+        user: credential.user,
+        profile: loadedProfile,
+        emailVerified: credential.user.emailVerified,
+      };
+    },
+    [fetchProfileAndRole],
+  );
+
+  const signupWithEmail = useCallback(async (email: string, password: string) => {
+    const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    setUser(credential.user);
+    setEmailVerified(credential.user.emailVerified);
+    setProfile(null);
+    setIsAdminDoc(false);
+
+    let emailSent = false;
+    try {
+      await sendEmailVerification(credential.user);
+      emailSent = true;
+    } catch (error) {
+      console.warn('Could not send initial verification email:', error);
+    }
+    return { user: credential.user, emailSent };
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    await sendPasswordResetEmail(auth, email.trim());
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    if (!auth.currentUser) {
+      throw new Error('Please sign in first to resend your verification email.');
+    }
+    await sendEmailVerification(auth.currentUser);
+  }, []);
+
+  const reloadVerificationStatus = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { emailVerified: false, profile: null };
+    }
+    await current.reload();
+    await current.getIdToken(true);
+    setUser(current);
+    setEmailVerified(current.emailVerified);
+    const loadedProfile = current.emailVerified ? await fetchProfileAndRole(current) : null;
+    return { emailVerified: current.emailVerified, profile: loadedProfile };
   }, [fetchProfileAndRole]);
 
   const logout = useCallback(async () => {
     await signOut(auth);
     setUser(null);
+    setEmailVerified(false);
     setProfile(null);
     setIsAdminDoc(false);
   }, []);
@@ -140,11 +232,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user || !user.email) {
         throw new Error('Please sign in first before saving your university profile.');
       }
+      if (!emailVerified) {
+        throw new Error(
+          'Please verify your email address first using the link sent to your inbox.',
+        );
+      }
       const clean = sanitizeProfileInput(input);
       const docRef = doc(db, 'users', user.uid);
       const path = `users/${user.uid}`;
       const computedIsAdmin =
-        user.emailVerified &&
+        emailVerified &&
         user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
       if (profile) {
@@ -193,7 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(newProfile);
       return newProfile;
     },
-    [user, profile, isAdminDoc],
+    [user, emailVerified, profile, isAdminDoc],
   );
 
   const refreshProfile = useCallback(async () => {
@@ -204,13 +301,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isAdmin = Boolean(
     user &&
-      user.emailVerified &&
+      emailVerified &&
       (user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() ||
         isAdminDoc ||
         profile?.role === 'admin'),
   );
 
-  const needsProfile = Boolean(user && authReady && !profile);
+  const needsProfile = Boolean(user && authReady && emailVerified && !profile);
 
   return (
     <AuthContext.Provider
@@ -218,9 +315,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         authReady,
+        emailVerified,
         isAdmin,
         needsProfile,
         loginWithGoogle,
+        loginWithEmail,
+        signupWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
+        reloadVerificationStatus,
         logout,
         saveUserProfile,
         refreshProfile,

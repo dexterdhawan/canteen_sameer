@@ -42,15 +42,17 @@ export function CartDrawer({ onNavigate, onOrderPlaced }: CartDrawerProps) {
       return;
     }
 
-    if (!profile) {
+    if (!user.emailVerified) {
       closeDrawer();
-      showToast('Complete your student profile once before placing an order.', 'info');
+      showToast('Please verify your email address first before placing an order.', 'info');
       onNavigate('signup');
       return;
     }
 
-    if (!user.emailVerified) {
-      showToast('Please use a verified email account to place orders.', 'error');
+    if (!profile) {
+      closeDrawer();
+      showToast('Complete your student profile once before placing an order.', 'info');
+      onNavigate('signup');
       return;
     }
 

@@ -21,7 +21,7 @@ interface OrdersPageProps {
 }
 
 export function OrdersPage({ recentOrder, onClearRecentOrder, onNavigate }: OrdersPageProps) {
-  const { user, authReady } = useAuth();
+  const { user, authReady, emailVerified } = useAuth();
   const { showToast } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +32,7 @@ export function OrdersPage({ recentOrder, onClearRecentOrder, onNavigate }: Orde
 
   useEffect(() => {
     if (!authReady) return;
-    if (!uid) {
+    if (!uid || !emailVerified) {
       setOrders([]);
       setLoading(false);
       return;
@@ -78,7 +78,7 @@ export function OrdersPage({ recentOrder, onClearRecentOrder, onNavigate }: Orde
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, emailVerified]);
 
   const activeOrders = useMemo(
     () =>
@@ -148,6 +148,33 @@ export function OrdersPage({ recentOrder, onClearRecentOrder, onNavigate }: Orde
             className="px-6 py-2.5 text-sm font-medium border border-[#E5DACD] bg-[#FFFDF9] text-[#261C15] rounded-lg hover:bg-[#F2EAE0] transition-colors cursor-pointer"
           >
             Browse Menu
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!emailVerified) {
+    return (
+      <div className="max-w-2xl mx-auto px-5 sm:px-8 py-20 text-center space-y-5">
+        <div className="w-14 h-14 rounded-full bg-[#F2EAE0] flex items-center justify-center mx-auto text-[#B8502F]">
+          <Receipt className="w-6 h-6" />
+        </div>
+        <h1 className="font-display text-3xl font-semibold text-[#261C15]">
+          Verify your email first
+        </h1>
+        <p className="text-sm sm:text-base text-[#6B5B4E] leading-relaxed">
+          Please confirm the verification link sent to{' '}
+          <span className="font-medium text-[#261C15]">{user.email}</span> to access your pickup
+          tokens and order history.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('signup')}
+            className="px-6 py-2.5 text-sm font-medium bg-[#B8502F] text-[#FFFDF9] rounded-lg hover:bg-[#9C4124] transition-colors cursor-pointer"
+          >
+            Open Verification Step
           </button>
         </div>
       </div>
